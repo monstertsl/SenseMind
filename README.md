@@ -3,7 +3,7 @@
 <h1 align="center">SenseMind</h1>
 
 <p align="center"><strong>自托管的 AI SOC 平台</strong><br>
-关联 Suricata 告警、Zeek 协议上下文与历史事件，通过 AI 辅助研判攻击脉络，结果在监控中心汇集呈现。确认的攻击会转化为本地检测规则，经历史流量回放复核误报后热加载生效；检测能力随自身流量积累，不依赖外部规则集与人工逐条编写。</p>
+通用检测规则集规模庞大，海量噪声告警淹没真实威胁、消耗研判精力。SenseMind 关联 Suricata 告警、Zeek 协议上下文与历史事件，由 AI 筛选高可靠告警并研判攻击脉络；确认的攻击会转化为适配本地网络环境的检测规则，经历史流量回放复核误报后热加载生效，检测能力随流量持续积累。</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT">
@@ -19,7 +19,7 @@
 
 ---
 
-单条告警往往只呈现攻击的一段线索。SenseMind 将 Suricata 告警、Zeek 协议日志与历史事件关联起来，由 AI 辅助判断威胁并梳理攻击脉络，让值得关注的事件更易识别和跟进。平台支持邮件告警、基于防火墙的攻击 IP 封禁等响应措施；确认攻击后，可生成并热加载本地规则。项目可自托管，专注网络流量检测与研判，不试图替代全功能企业 SIEM。支持的设备与响应方式见 [设备接入指南](DEVICE_INTEGRATION.md)。
+单条告警往往只呈现攻击的一段线索。SenseMind 由 AI 关联研判并梳理攻击脉络，让值得关注的事件更易识别和跟进；同时支持邮件告警、防火墙自动封禁等响应。项目自托管，专注网络流量检测与研判，不试图替代全功能企业 SIEM。支持的设备与响应方式见 [设备接入指南](DEVICE_INTEGRATION.md)。
 
 ## 它如何工作
 
@@ -123,13 +123,13 @@ cat .env | grep ELASTIC_PASSWORD
 | 端口 | 用途 | 暴露范围 |
 |------|------|----------|
 | 8080 | Web 控制台（HTTPS） | 所有网卡 |
-| 5044 | Logstash Beats 输入 | 仅 127.0.0.1 |
+| 5044 | Logstash Beats 输入 | 所有网卡（探针接入） |
 | 9090 | AI 分析中心 API | 仅 127.0.0.1 |
 | 9091 | alert-responder API | 仅 Docker 内部 |
 | 9200 | Elasticsearch | 仅 127.0.0.1 |
 | 5432 | PostgreSQL | 仅 127.0.0.1 |
 
-对外只需放行 8080。当前 Filebeat 通过 Docker 内部网络连接 `logstash:5044`；只有确需外部 Filebeat 接入时才调整 5044 绑定，并同时限制来源 IP、配置 TLS。
+需放行 8080 与 5044（多节点探针侧 Filebeat 通过 `<center_addr>:5044` 上报日志，与 8080 一样监听所有网卡）。5044 默认启用 TLS + 强制 mTLS，仅接受中心签发的探针客户端证书（证书即白名单）；如需进一步收紧，可在防火墙上将来源限制为各探针 IP。
 
 ### 配置 LLM
 
