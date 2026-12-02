@@ -263,15 +263,16 @@ def _check_source(key: str, source: str) -> None:
                 _check_import(key, alias.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom):
             _check_import(key, (node.module or "").split(".")[0])
-        elif isinstance(node, ast.Call):
-            func = node.func
-            if isinstance(func, ast.Name) and func.id in FORBIDDEN_BUILTINS:
-                raise DriverLoadError(f"{key}: 不允许调用 {func.id}()")
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("__") and node.attr.endswith("__"):
                 raise DriverLoadError(f"{key}: 不允许访问双下划线属性 {node.attr}")
-        elif isinstance(node, ast.Name) and node.id in {"__builtins__", "__loader__", "__spec__"}:
-            raise DriverLoadError(f"{key}: 不允许引用 {node.id}")
+        elif isinstance(node, ast.Name):
+            # 危险内建以任何引用形式出现（直接调用 / 别名赋值 / 取引用）一律拒绝：
+            # 旧实现只拦 Call.func，`imp = __import__` 这类别名赋值可绕过
+            if node.id in FORBIDDEN_BUILTINS:
+                raise DriverLoadError(f"{key}: 不允许引用 {node.id}")
+            if node.id in {"__builtins__", "__loader__", "__spec__"}:
+                raise DriverLoadError(f"{key}: 不允许引用 {node.id}")
 
 
 def _check_import(key: str, root: str) -> None:

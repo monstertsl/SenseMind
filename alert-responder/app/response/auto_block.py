@@ -14,7 +14,7 @@ import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 
-from ..main import AI_ANALYZER_URL, SECRET_KEY, SessionLocal
+from ..main import AI_ANALYZER_URL, INTERNAL_SERVICE_TOKEN, SessionLocal
 from . import executor
 from .es_marker import mark_blocked
 from .models import ResponseDevice, ResponsePendingAction, ResponseTask
@@ -35,7 +35,7 @@ def sync_task_queries() -> None:
     try:
         response = httpx.post(
             f"{AI_ANALYZER_URL}/api/internal/block-tasks/sync",
-            headers={"X-Internal-Service-Token": SECRET_KEY},
+            headers={"X-Internal-Service-Token": INTERNAL_SERVICE_TOKEN},
             timeout=20,
         )
     except httpx.HTTPError as exc:

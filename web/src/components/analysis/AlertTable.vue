@@ -6,6 +6,7 @@ import type { AlertItem } from '@/types'
 import { ES_FIELD_MAPPING, getSocNameTagType } from '@/constants/esFieldMapping'
 import { formatDateTime, formatPort, formatEmpty, formatConfidence, copyToClipboard } from '@/utils/format'
 import { maskPayload } from '@/utils/desensitize'
+import { renderHighlighted } from '@/utils/highlight'
 import { useCrossPageRouter } from '@/composables/useCrossPageRouter'
 
 const props = defineProps<{
@@ -49,12 +50,10 @@ function truncate(text: string, len = 40): string {
   return text.length > len ? text.slice(0, len) + '…' : text
 }
 
-// 关键字高亮（威胁名）
+// 关键字高亮（威胁名）：经 renderHighlighted 分段转义后再插入 <mark>，
+// 不得直接 v-html 原始文本（告警签名来自外部流量，可能含 HTML/JS 注入）
 function highlightKeyword(text: string, keyword?: string): string {
-  if (!text) return ''
-  if (!keyword) return text
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(escaped, 'gi'), (m) => `<mark class="hl">${m}</mark>`)
+  return renderHighlighted(text, keyword ? [keyword] : [])
 }
 
 const props_keyword = computed(() => '')

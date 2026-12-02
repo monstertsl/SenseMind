@@ -397,7 +397,8 @@ def _auth_probe(request: Request, db: Session, check_serial: bool = True):
     """mTLS 探针身份校验（续签/配置下发共用）：nginx 转发的客户端证书 → CN=设备ID → 注册表。
 
     check_serial=True（续签）时同时拒绝已标记吊销的旧证书序列号；
-    配置下发场景为 False（证书有效即可拉配置，吊销走清单 revoked 字段触发自我停服）。
+    配置下发场景为 False（证书有效即可访问，探针是否吊销由调用方按需校验：
+    资源下载/健康上报硬拒绝，清单保持可达以传递 revoked 自我停服信号）。
     返回 (probe, probe_uid)。
     """
     import urllib.parse
@@ -515,6 +516,9 @@ def report_health(body: HealthReportBody, request: Request, db: Session = Depend
     from ..db_models.system_metric import SystemMetric
 
     probe, _ = _auth_probe(request, db, check_serial=False)
+    # 已吊销探针拒绝上报（清单仍保持可达，供 agent 自我停服信号）
+    if probe.status == "revoked":
+        raise HTTPException(status_code=403, detail="探针已吊销")
 
     def _ok(v: float, lo: float, hi: float) -> float | None:
         return round(v, 1) if lo <= v <= hi else None
@@ -571,8 +575,14 @@ def report_health(body: HealthReportBody, request: Request, db: Session = Depend
 
 @probe_router.get("/config/resource/{name}")
 def config_resource(name: str, request: Request, db: Session = Depends(get_db)):
-    """资源下载：mTLS + 资源名白名单校验，FileResponse 流式返回"""
-    _auth_probe(request, db, check_serial=False)
+    """资源下载：mTLS + 资源名白名单校验，FileResponse 流式返回
+
+    已吊销探针拒绝下载（检测规则/NTP 配置不再外发）；
+    清单接口保持可达，revoked:true 信号仍能触达 agent 触发自我停服。
+    """
+    probe, _ = _auth_probe(request, db, check_serial=False)
+    if probe.status == "revoked":
+        raise HTTPException(status_code=403, detail="探针已吊销")
     if name not in RESOURCE_NAMES:
         raise HTTPException(status_code=404, detail="未知资源")
     path = resource_path(name)

@@ -239,9 +239,14 @@ def list_models(
 
     优先使用 query 参数中的 endpoint/api_key（支持未保存时获取），
     回退到 DB 中已保存的配置。
+    自定义 endpoint/api_key 仅限 admin：防止普通用户借服务端出站请求
+    做内网探测/SSRF（系统设置页本身仅 admin 可见）。
     """
     ep = endpoint.strip()
     key = api_key.strip()
+
+    if (ep or key) and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="自定义 endpoint/api_key 仅管理员可用")
 
     if not ep:
         # 回退到 DB

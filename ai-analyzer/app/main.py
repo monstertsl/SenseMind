@@ -29,6 +29,7 @@ from .routers import alert_search_preset as alert_search_preset_router
 from .routers import probes as probes_router
 from .scheduler import start_scheduler, shutdown_scheduler
 from .core.database import init_db, SessionLocal
+from .core.auth import AuthContext, get_current_user
 from .services.mail_percolator import (
     delete_watch_query,
     ensure_mail_outbox_table,
@@ -116,7 +117,8 @@ class MailPercolatorWatch(BaseModel):
 
 
 def require_internal_service_token(token: str = Header(default="", alias="X-Internal-Service-Token")):
-    expected = os.environ.get("SECRET_KEY", "")
+    # 服务间专用令牌，与 JWT 签名密钥 SECRET_KEY 分离（防密钥复用导致内部鉴权绕过）
+    expected = os.environ.get("INTERNAL_SERVICE_TOKEN", "")
     if not expected or not hmac.compare_digest(token, expected):
         raise HTTPException(status_code=401, detail="无效的内部服务凭据")
 
@@ -354,10 +356,10 @@ def _match_bypass_rule(alert: dict) -> bool:
     return False
 
 
-@app.post("/api/alert")
+@app.post("/api/alert", dependencies=[Depends(require_internal_service_token)])
 async def analyze_alert(request: Request):
     """
-    接收 Logstash http output 推送的告警
+    接收 Logstash http output 推送的告警（需 X-Internal-Service-Token）
     Logstash format=json 会推送整个事件 JSON
     """
     try:
@@ -481,10 +483,10 @@ async def analyze_alert(request: Request):
 
 
 @app.post("/api/v1/analyze/{doc_id}")
-async def analyze_es_alert(doc_id: str):
+async def analyze_es_alert(doc_id: str, current_user: AuthContext = Depends(get_current_user)):
     """
     手动触发分析 ES 中的某条告警（按 _id）
-    用于前端手动触发或定时任务
+    用于前端手动触发（日志中心「AI 研判」按钮）或定时任务
     """
     try:
         es = get_es_client()

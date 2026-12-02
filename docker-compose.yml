@@ -174,6 +174,8 @@ services:
     environment:
       - LOGSTASH_API_KEY=${LOGSTASH_API_KEY}
       - AI_ANALYZER_URL=http://ai-analyzer:9090/api/alert
+      # 告警接入 /api/alert 的内部服务令牌（与 SECRET_KEY 分离）
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
       - LS_JAVA_OPTS=-Xms4g -Xmx4g
 
     networks:
@@ -234,6 +236,8 @@ services:
       - DATABASE_URL=postgresql+psycopg2://postgres:${ELASTIC_PASSWORD}@postgres:5432/sensemind
       # JWT 签名密钥（deploy.sh 生成，不可变更）
       - SECRET_KEY=${SECRET_KEY}
+      # 服务间专用令牌（/api/alert 与 /api/internal/*），与 JWT 密钥分离
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
       # TOTP secret 加密密钥（deploy.sh 生成，不可变更）
       - ENCRYPT_KEY=${ENCRYPT_KEY}
 
@@ -272,7 +276,8 @@ services:
       # 不写 .pyc：custom/ 是命名卷，__pycache__ 会跨容器重建存活，成为持久的垃圾文件
       - PYTHONDONTWRITEBYTECODE=1
       - DATABASE_URL=postgresql+psycopg2://postgres:${ELASTIC_PASSWORD}@postgres:5432/sensemind
-      - SECRET_KEY=${SECRET_KEY}
+      # 服务间专用令牌（调用 ai-analyzer /api/internal/*），与 JWT 密钥 SECRET_KEY 分离
+      - INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}
       - ENCRYPT_KEY=${ENCRYPT_KEY}
       - AI_ANALYZER_URL=http://ai-analyzer:9090
       - ES_URL=https://elasticsearch:9200

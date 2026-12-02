@@ -230,10 +230,9 @@ sudo docker exec suricata suricatasc -c reload-rules
 
 # 查看 AI 生成的规则
 cat /data/suricata/lib/rules/local.rules
-
-# 手动触发某条告警分析
-curl -X POST http://localhost:9090/api/v1/analyze/<doc_id>
 ```
+
+手动触发告警 AI 研判请使用 Web 控制台「日志中心」详情页的**AI 研判**按钮（该接口需登录态）。
 
 规则文件目录为 `/data/suricata/lib/rules/`（容器内 `/var/lib/suricata/rules/`），当前只加载 `combined.rules` 与 `local.rules`。新增独立规则文件时，需先在 `/data/suricata/etc/suricata.yaml` 的 `rule-files` 中登记，再执行校验与热加载：
 

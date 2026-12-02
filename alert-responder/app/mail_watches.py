@@ -28,7 +28,7 @@ from .main import (
     get_db,
     require_admin,
     AI_ANALYZER_URL,
-    SECRET_KEY,
+    INTERNAL_SERVICE_TOKEN,
 )
 
 logger = logging.getLogger(__name__)
@@ -239,7 +239,7 @@ def _sync_watch_query(watch_id: int, filters: dict) -> None:
     try:
         response = httpx.put(
             f"{AI_ANALYZER_URL}/api/internal/mail-percolator/watches/{watch_id}",
-            headers={"X-Internal-Service-Token": SECRET_KEY},
+            headers={"X-Internal-Service-Token": INTERNAL_SERVICE_TOKEN},
             json={"filters": filters},
             timeout=10,
         )
@@ -255,7 +255,7 @@ def _delete_watch_query(watch_id: int) -> None:
     try:
         response = httpx.delete(
             f"{AI_ANALYZER_URL}/api/internal/mail-percolator/watches/{watch_id}",
-            headers={"X-Internal-Service-Token": SECRET_KEY},
+            headers={"X-Internal-Service-Token": INTERNAL_SERVICE_TOKEN},
             timeout=10,
         )
     except httpx.HTTPError as exc:
@@ -270,7 +270,7 @@ def _sync_all_watch_queries() -> None:
     try:
         response = httpx.post(
             f"{AI_ANALYZER_URL}/api/internal/mail-percolator/sync",
-            headers={"X-Internal-Service-Token": SECRET_KEY},
+            headers={"X-Internal-Service-Token": INTERNAL_SERVICE_TOKEN},
             timeout=20,
         )
     except httpx.HTTPError as exc:

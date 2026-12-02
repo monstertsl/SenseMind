@@ -199,6 +199,9 @@ def update_preset(preset_id: int, body: PresetUpdate, request: Request, db: Sess
     ).scalar_one_or_none()
     if not preset:
         raise HTTPException(status_code=404, detail="快捷方式不存在")
+    # 对象级授权：普通用户只能改自己创建的快捷方式（admin 可管理全部）
+    if current_user.role != "admin" and preset.created_by != current_user.username:
+        raise HTTPException(status_code=403, detail="无权修改他人创建的快捷方式")
 
     changes = []
     if body.name is not None:
@@ -252,6 +255,9 @@ def delete_preset(preset_id: int, db: Session = Depends(get_db),
     ).scalar_one_or_none()
     if not preset:
         raise HTTPException(status_code=404, detail="快捷方式不存在")
+    # 对象级授权：普通用户只能删自己创建的快捷方式（admin 可管理全部）
+    if current_user.role != "admin" and preset.created_by != current_user.username:
+        raise HTTPException(status_code=403, detail="无权删除他人创建的快捷方式")
 
     watch_ids = db.execute(
         text("SELECT id FROM alert_mail_watches WHERE preset_id = :preset_id"),
