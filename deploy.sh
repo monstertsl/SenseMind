@@ -275,11 +275,12 @@ grep -q '^INTERFACE=' "$ENV_FILE" 2>/dev/null && \
   sed -i "s/^INTERFACE=.*/INTERFACE=$INTERFACE/" "$ENV_FILE" || \
   echo "INTERFACE=$INTERFACE" >> "$ENV_FILE"
 
-# 确保 filebeat.yml 的权限和所有者符合 Filebeat 要求
+# 确保 filebeat.yml 的权限和所有者符合 Filebeat 要求：
+# 属主必须 root，且组/其他用户不可写（Beats 启动校验）；644 允许普通用户读取（git 操作）
 if [ -f "$BASE_DIR/filebeat/filebeat.yml" ]; then
     echo "[*] 修改 filebeat/filebeat.yml 权限，确保容器内 filebeat 可读取"
     chown root:root "$BASE_DIR/filebeat/filebeat.yml"
-    chmod 600 "$BASE_DIR/filebeat/filebeat.yml"
+    chmod 644 "$BASE_DIR/filebeat/filebeat.yml"
 fi
 
 # 预创建宿主机 Suricata/Zeek 目录，以便日志、配置和规则持久化
@@ -609,12 +610,24 @@ echo "[*] 3.5 正在生成 JWT 与加密密钥..."
 EXISTING_SECRET_KEY=$(grep '^SECRET_KEY=' "$ENV_FILE" 2>/dev/null | cut -d= -f2-)
 EXISTING_ENCRYPT_KEY=$(grep '^ENCRYPT_KEY=' "$ENV_FILE" 2>/dev/null | cut -d= -f2-)
 
+# INTERNAL_SERVICE_TOKEN: 服务间专用令牌（/api/alert 与 /api/internal/*），与 JWT 密钥分离
+# 可安全轮换：重新生成后 docker compose up -d 即生效，不影响已有 JWT/TOTP
+EXISTING_INTERNAL_SERVICE_TOKEN=$(grep '^INTERNAL_SERVICE_TOKEN=' "$ENV_FILE" 2>/dev/null | cut -d= -f2-)
+
 if [ -z "$EXISTING_SECRET_KEY" ]; then
     SECRET_KEY=$(openssl rand -hex 32)
     echo "SECRET_KEY=${SECRET_KEY}" >> "$ENV_FILE"
     echo "[+] SECRET_KEY 已生成并写入 .env"
 else
     echo "[+] 使用已有 SECRET_KEY"
+fi
+
+if [ -z "$EXISTING_INTERNAL_SERVICE_TOKEN" ]; then
+    INTERNAL_SERVICE_TOKEN=$(openssl rand -hex 32)
+    echo "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN}" >> "$ENV_FILE"
+    echo "[+] INTERNAL_SERVICE_TOKEN 已生成并写入 .env"
+else
+    echo "[+] 使用已有 INTERNAL_SERVICE_TOKEN"
 fi
 
 if [ -z "$EXISTING_ENCRYPT_KEY" ]; then
@@ -674,13 +687,12 @@ else
     echo "[-] 警告：Suricata 配置文件 $SURICATA_YAML 未找到，跳过配置修改。"
 fi
 
-echo "[*] 4.3 关闭所有 suricata-update 规则源并清空 legacy 规则..."
-# 先更新源列表，再全部禁用（抛弃 suricata-update 体系，改用自定义规则集）
-docker exec --user suricata suricata suricata-update update-sources 2>/dev/null || true
-docker exec suricata sh -c "suricata-update list-sources 2>/dev/null | sed -E 's/\x1b\[[0-9;]*m//g' | tr -d '\r' | awk '/^Name:/{print \$2}' | while read src; do suricata-update disable-source \"\$src\" 2>/dev/null || true; done"
-# 清空 suricata-update 生成的旧规则文件（combined.rules 将取而代之）
+echo "[*] 4.3 清空 legacy suricata.rules..."
+# 项目不使用 suricata-update 在线规则源（不再 update-sources / disable-source）：
+# rule-files 已由 patch_yaml.py 改写为 combined.rules + local.rules，
+# suricata.rules 不参与加载，此步仅为清理旧部署遗留的大文件（纯离线、幂等）
 sudo bash -c 'echo "" > /data/suricata/lib/rules/suricata.rules' 2>/dev/null || true
-echo "[+] 所有 suricata-update 源已关闭，旧规则已清空"
+echo "[+] legacy suricata.rules 已清空"
 
 echo "[*] 5. 生成 combined.rules"
 # 兜底：SURICATA_YAML 不存在时上面 if 块未定义此变量，这里重新声明；同时清空重置（重复运行时避免重复追加）
@@ -801,8 +813,17 @@ if [ -z "$ELASTIC_PASSWORD" ]; then
     exit 1
 fi
 
+# admin 账号只在首次部署时创建（database.py），重复部署不会重置密码；
+# 按实际是否存在用户数据区分提示，避免重复部署时误导（误以为密码被重置回默认值）
+ADMIN_EXISTS=$(docker exec sensemind-postgres psql -U postgres -d sensemind -tAc \
+  "SELECT 1 FROM users WHERE username='admin' LIMIT 1" 2>/dev/null || true)
+
 echo "[+] =============================================="
 echo "[+] SOC 堆栈已安全启动！"
 echo "[+] 访问地址：https://<IP>:8080"
-echo "[+] 默认用户名/密码：admin/${ELASTIC_PASSWORD}"
+if [ -n "$ADMIN_EXISTS" ]; then
+    echo "[+] 检测到已有用户数据，沿用原有账号密码（未重置）"
+else
+    echo "[+] 首次部署默认账号：admin/${ELASTIC_PASSWORD}"
+fi
 echo "[+] =============================================="

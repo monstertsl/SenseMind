@@ -3,12 +3,17 @@
 import hashlib
 import json
 import logging
+import re
 from typing import Optional
 from .es_reader import get_es_reader
 from . import get_cache
 from ..schemas import LogSearchData, LogItemData, MappingData, FieldMappingItem
 
 logger = logging.getLogger(__name__)
+
+# 详情按索引直取时只接受本系统的日志索引名（soc-<date> / soc-ai-<date>），
+# 避免把任意字符串透传给 ES（路径穿越串/错误信息回显）
+_LOG_INDEX_RE = re.compile(r"^soc(-ai)?-\d{4}\.\d{2}\.\d{2}$")
 
 # 字段中文别名（AI 研判字段 + 常用 Suricata/Zeek 字段）
 FIELD_ALIASES = {
@@ -242,6 +247,8 @@ class LogService:
         return data
 
     def get_log(self, doc_id: str, index: str) -> dict:
+        if not _LOG_INDEX_RE.match(index or ""):
+            raise LookupError(f"非法索引名: {index!r}")
         cache_key = f"logs:detail:{doc_id}"
         cached = self.cache.get(cache_key)
         if cached is not None:

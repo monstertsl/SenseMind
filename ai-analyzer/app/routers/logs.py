@@ -1,10 +1,13 @@
 """日志中心路由 —— 检索/详情/Mapping/校验"""
 
+import logging
 import uuid
 from fastapi import APIRouter, Depends, Query
 from ..core.auth import AuthContext, get_current_user
 from ..schemas import ApiResponse, LogSearchBody, ExportBody
 from ..services.log_service import get_log_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["logs"])
 
@@ -52,8 +55,10 @@ def get_log(
     try:
         data = service.get_log(doc_id, index)
         return ApiResponse(code=0, message="ok", data=data, request_id=str(uuid.uuid4()))
-    except Exception as e:
-        return ApiResponse(code=404, message=f"日志不存在: {e}", data=None, request_id=str(uuid.uuid4()))
+    except Exception:
+        # 异常详情只进服务端日志，避免把 ES 内部信息（API key id/账号/权限）回显给调用者
+        logger.exception("日志详情查询失败: doc_id=%s index=%r", doc_id, index)
+        return ApiResponse(code=404, message="日志不存在", data=None, request_id=str(uuid.uuid4()))
 
 
 @router.get("/system/validate-mapping")

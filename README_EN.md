@@ -232,10 +232,9 @@ sudo docker exec suricata suricatasc -c reload-rules
 
 # Inspect AI-generated rules
 cat /data/suricata/lib/rules/local.rules
-
-# Manually trigger analysis for a single alert
-curl -X POST http://localhost:9090/api/v1/analyze/<doc_id>
 ```
+
+To manually trigger AI analysis for an alert, use the **AI Analysis** button in the log detail drawer of the web console (Logs center); the endpoint requires an authenticated session.
 
 Rule files live in `/data/suricata/lib/rules/` on the host (`/var/lib/suricata/rules/` in the container). Only `combined.rules` and `local.rules` are loaded. To add a separate rule file, list it under `rule-files` in `/data/suricata/etc/suricata.yaml`, then validate and hot-reload:
 
